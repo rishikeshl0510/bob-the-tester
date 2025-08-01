@@ -965,6 +965,227 @@ class AdvancedReporting {
 
     return actions;
   }
+
+  generateMetadata(scanResults) {
+    return {
+      scanTimestamp: new Date().toISOString(),
+      scanTarget: scanResults.filepath || scanResults.dirpath || 'Unknown',
+      scanDuration: '0s', // Could be calculated if timing info available
+      toolsUsed: Object.keys(scanResults.tools || {}),
+      totalLinesScanned: 0, // Could be calculated from file contents
+      reportGeneratedAt: new Date().toISOString(),
+      reportVersion: '2.0.0',
+      complianceFrameworks: Object.keys(scanResults.complianceStatus || {}),
+      riskLevel: scanResults.riskScore?.level || 'Unknown'
+    };
+  }
+
+  generateRecommendations(scanResults) {
+    const findings = scanResults.aggregatedFindings || [];
+    const recommendations = [];
+
+    // Security recommendations based on findings
+    const criticalCount = findings.filter(f => f.severity === 'Critical').length;
+    const highCount = findings.filter(f => f.severity === 'High').length;
+    
+    if (criticalCount > 0) {
+      recommendations.push({
+        type: 'immediate',
+        priority: 'critical',
+        title: 'Address Critical Vulnerabilities',
+        description: `Fix ${criticalCount} critical security vulnerabilities immediately`,
+        impact: 'Very High',
+        effort: 'High'
+      });
+    }
+
+    if (highCount > 0) {
+      recommendations.push({
+        type: 'short-term',
+        priority: 'high',
+        title: 'Resolve High Severity Issues',
+        description: `Address ${highCount} high-severity vulnerabilities within 7 days`,
+        impact: 'High',
+        effort: 'Medium'
+      });
+    }
+
+    // Tool-specific recommendations
+    const toolsUsed = Object.keys(scanResults.tools || {});
+    if (toolsUsed.length < 3) {
+      recommendations.push({
+        type: 'improvement',
+        priority: 'medium',
+        title: 'Enhance Security Scanning',
+        description: 'Consider adding more SAST tools for comprehensive coverage',
+        impact: 'Medium',
+        effort: 'Low'
+      });
+    }
+
+    return recommendations;
+  }
+
+  calculateMetrics(scanResults) {
+    const findings = scanResults.aggregatedFindings || [];
+    const severityDistribution = this.countSeverities(findings);
+    
+    return {
+      totalFindings: findings.length,
+      severityDistribution,
+      riskScore: scanResults.riskScore || { score: 0, level: 'LOW' },
+      coverage: {
+        filesScanned: 1, // Could be enhanced to track actual file count
+        toolsUsed: Object.keys(scanResults.tools || {}).length,
+        detectionConfidence: this.calculateAverageConfidence(findings)
+      },
+      trends: {
+        newFindings: findings.length, // Could be enhanced with historical data
+        resolvedFindings: 0, // Would need historical comparison
+        riskTrend: 'stable' // Could be calculated with time series data
+      },
+      topVulnerabilityTypes: this.getTopVulnerabilityTypes(findings)
+    };
+  }
+
+  calculateAverageConfidence(findings) {
+    if (findings.length === 0) return 0;
+    const totalConfidence = findings.reduce((sum, f) => {
+      const confidence = parseFloat(f.confidence) || 0.5;
+      return sum + confidence;
+    }, 0);
+    return (totalConfidence / findings.length).toFixed(2);
+  }
+
+  generateEnhancedHTML(reportData) {
+    const { metadata, executiveSummary, detailedFindings, complianceMatrix, recommendations, metrics } = reportData;
+    
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enhanced SAST Security Report</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; line-height: 1.6; }
+        .header { background: #2c3e50; color: white; padding: 20px; border-radius: 5px; }
+        .summary { background: #ecf0f1; padding: 15px; margin: 20px 0; border-radius: 5px; }
+        .critical { color: #e74c3c; font-weight: bold; }
+        .high { color: #f39c12; font-weight: bold; }
+        .medium { color: #f1c40f; font-weight: bold; }
+        .low { color: #27ae60; font-weight: bold; }
+        .finding { margin: 10px 0; padding: 10px; border-left: 4px solid #3498db; background: #f8f9fa; }
+        .compliance { display: flex; flex-wrap: wrap; gap: 10px; }
+        .policy { padding: 10px; border-radius: 5px; }
+        .pass { background: #d4edda; color: #155724; }
+        .fail { background: #f8d7da; color: #721c24; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🛡️ Enhanced SAST Security Report</h1>
+        <p>Generated: ${metadata.reportGeneratedAt}</p>
+        <p>Target: ${metadata.scanTarget}</p>
+    </div>
+    
+    <div class="summary">
+        <h2>📊 Executive Summary</h2>
+        <p><strong>Overall Risk:</strong> <span class="${executiveSummary.overallRisk.toLowerCase()}">${executiveSummary.overallRisk}</span></p>
+        <p><strong>Total Findings:</strong> ${executiveSummary.totalFindings}</p>
+        <p><strong>Critical:</strong> <span class="critical">${executiveSummary.severityCounts.critical || 0}</span> | 
+           <strong>High:</strong> <span class="high">${executiveSummary.severityCounts.high || 0}</span> | 
+           <strong>Medium:</strong> <span class="medium">${executiveSummary.severityCounts.medium || 0}</span> | 
+           <strong>Low:</strong> <span class="low">${executiveSummary.severityCounts.low || 0}</span></p>
+    </div>
+    
+    <div class="compliance">
+        <h2>🏛️ Compliance Status</h2>
+        <div class="compliance">
+            ${Object.entries(complianceMatrix || {}).map(([policy, status]) => 
+                `<div class="policy ${status.status.toLowerCase()}">
+                    <strong>${policy.toUpperCase()}</strong>: ${status.status}
+                </div>`
+            ).join('')}
+        </div>
+    </div>
+    
+    <div>
+        <h2>🔍 Detailed Findings</h2>
+        ${detailedFindings.map(finding => 
+            `<div class="finding">
+                <h4 class="${finding.severity.toLowerCase()}">🚨 ${finding.severity}: ${finding.description}</h4>
+                <p><strong>File:</strong> ${finding.file} (Line ${finding.line})</p>
+                <p><strong>Type:</strong> ${finding.type}</p>
+                <p><strong>Code:</strong> <code>${finding.code}</code></p>
+                <p><strong>Remediation:</strong> ${finding.remediation}</p>
+            </div>`
+        ).join('')}
+    </div>
+    
+    <div>
+        <h2>💡 Recommendations</h2>
+        ${recommendations.map(rec => 
+            `<div class="finding">
+                <h4>${rec.title}</h4>
+                <p>${rec.description}</p>
+                <p><strong>Priority:</strong> ${rec.priority} | <strong>Impact:</strong> ${rec.impact}</p>
+            </div>`
+        ).join('')}
+    </div>
+</body>
+</html>`;
+  }
+
+  generateEnhancedMarkdown(reportData) {
+    const { metadata, executiveSummary, detailedFindings, complianceMatrix, recommendations, metrics } = reportData;
+    
+    let markdown = `# 🛡️ Enhanced SAST Security Report\n\n`;
+    markdown += `**Generated:** ${metadata.reportGeneratedAt}\n`;
+    markdown += `**Target:** ${metadata.scanTarget}\n`;
+    markdown += `**Tools Used:** ${metadata.toolsUsed.join(', ')}\n\n`;
+    
+    markdown += `## 📊 Executive Summary\n\n`;
+    markdown += `- **Overall Risk:** ${executiveSummary.overallRisk}\n`;
+    markdown += `- **Total Findings:** ${executiveSummary.totalFindings}\n`;
+    markdown += `- **Critical:** ${executiveSummary.severityCounts.critical || 0}\n`;
+    markdown += `- **High:** ${executiveSummary.severityCounts.high || 0}\n`;
+    markdown += `- **Medium:** ${executiveSummary.severityCounts.medium || 0}\n`;
+    markdown += `- **Low:** ${executiveSummary.severityCounts.low || 0}\n\n`;
+    
+    markdown += `## 🏛️ Compliance Status\n\n`;
+    Object.entries(complianceMatrix || {}).forEach(([policy, status]) => {
+        const icon = status.status === 'PASS' ? '✅' : '❌';
+        markdown += `${icon} **${policy.toUpperCase()}:** ${status.status}\n`;
+    });
+    markdown += `\n`;
+    
+    markdown += `## 🔍 Detailed Findings\n\n`;
+    detailedFindings.forEach((finding, index) => {
+        const severityIcon = {
+            'Critical': '🔴',
+            'High': '🟠', 
+            'Medium': '🟡',
+            'Low': '🟢'
+        }[finding.severity] || '⚪';
+        
+        markdown += `### ${index + 1}. ${severityIcon} ${finding.severity}: ${finding.description}\n\n`;
+        markdown += `- **File:** ${finding.file} (Line ${finding.line})\n`;
+        markdown += `- **Type:** ${finding.type}\n`;
+        markdown += `- **Code:** \`${finding.code}\`\n`;
+        markdown += `- **Remediation:** ${finding.remediation}\n\n`;
+    });
+    
+    markdown += `## 💡 Recommendations\n\n`;
+    recommendations.forEach((rec, index) => {
+        markdown += `### ${index + 1}. ${rec.title}\n\n`;
+        markdown += `${rec.description}\n\n`;
+        markdown += `- **Priority:** ${rec.priority}\n`;
+        markdown += `- **Impact:** ${rec.impact}\n`;
+        markdown += `- **Effort:** ${rec.effort}\n\n`;
+    });
+    
+    return markdown;
+  }
 }
 
 // AI-Enhanced Auto-Fix Engine
@@ -1084,6 +1305,16 @@ class AIAutoFixer {
       codeChanges: 'minimal',
       testingRequired: finding.severity === 'Critical'
     };
+  }
+
+  calculateRiskReduction(severity) {
+    const reductionMap = {
+      'Critical': 0.95,
+      'High': 0.80,
+      'Medium': 0.60,
+      'Low': 0.30
+    };
+    return reductionMap[severity] || 0.40;
   }
 
   generateEnvVarName(varName) {
@@ -1720,7 +1951,7 @@ server.tool(
 
     // Add examples and best practices
     info += `\n💡 Best Practices:\n`;
-    info += this.getBestPractices(vuln_type);
+    info += server.getBestPractices(vuln_type);
 
     return { content: [{ type: "text", text: info }] };
   }
