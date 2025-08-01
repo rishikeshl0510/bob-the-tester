@@ -1,0 +1,16 @@
+{
+  "name": "mcp-server-basic",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Basic MCP server template",
+  "main": "server.js",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.5.0",
+    "zod": "^3.25.36"
+  },
+  "scripts": {
+    "start": "node server.js"
+  }
+}
